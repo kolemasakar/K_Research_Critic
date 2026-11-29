@@ -5,7 +5,7 @@ import stat
 import time
 from pathlib import Path
 from contextlib import closing
-from .stage135_prepared_read import strict_json, canonical, digest, rid_ok, deny
+from .stage135_prepared_read import strict_json, canonical, digest, rid_ok, deny, Denied
 
 class ProfileLookup:
     def __init__(self, state, *, clock=time.time):
@@ -43,6 +43,8 @@ class ProfileLookup:
             profile = strict_json(raw.encode("utf-8"))
             if not isinstance(profile,dict) or digest(canonical(profile))!=expected:
                 deny(502,"UPSTREAM_INVALID_RESPONSE")
-        except (AttributeError,TypeError,UnicodeError,RecursionError):
+        except Denied:
+            raise
+        except (AttributeError,TypeError,ValueError,UnicodeError,RecursionError):
             deny(502,"UPSTREAM_INVALID_RESPONSE")
         return profile,state
