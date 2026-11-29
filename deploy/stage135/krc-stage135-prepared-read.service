@@ -1,0 +1,36 @@
+[Unit]
+Description=KRC Stage135 prepared request read (reviewed staging only)
+After=local-fs.target
+ConditionPathExists=/etc/krc-stage135/enable-reviewed-prepared-read
+
+[Service]
+Type=simple
+User=krcops
+Group=krc-sentinel-ipc
+Environment=PYTHONPATH=/opt/krc-stage135/current/src
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/krc-stage135/runtime.env
+ExecStart=/usr/bin/python3 -s -m krc_research.stage135_prepared_runtime --enable-reviewed-prepared-read --state ${PREPARED_STATE} --consent-state ${CONSENT_STATE} --socket /run/krc-stage135/prepared.sock --key /etc/krc-stage135/key/prepared-read.key --peer-uid ${SENTINEL_UID} --ipc-gid ${IPC_GID} --workflow ${WORKFLOW_FILE_REF}
+RuntimeDirectory=krc-stage135
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=no
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/krc-stage135/prepared /run/krc-stage135
+Restart=no
+TimeoutStopSec=25
+TasksMax=32
+
+# Intentionally no [Install] section: no automatic enablement.
