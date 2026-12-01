@@ -1,0 +1,59 @@
+{
+  "version": "KRC-STAGE135-A07-SYNTHETIC/1",
+  "state": "CANDIDATE_OFFLINE_ONLY",
+  "synthetic_only": true,
+  "profile": {
+    "operation": "research.evidence.preflight",
+    "payload": {
+      "claims": [],
+      "manuscript_gate": {
+        "citations_validated": false,
+        "human_author_approved": false,
+        "journal_policy_checked": false,
+        "novelty_reviewed": false,
+        "primary_sources_inspected": false,
+        "rights_and_ai_disclosure_done": false,
+        "scientific_methods_audited": false,
+        "search_audit_reproducible": false
+      },
+      "search_runs": []
+    },
+    "policy": "FREE_ONLY_OFFLINE",
+    "purpose": "Stage135 A07 synthetic offline preflight"
+  },
+  "descriptor": {
+    "request_id": "KS-a079b16af3e14c42a51e2d4b5a7c1350",
+    "profile_sha256": "3fd5c7b5f1ec077ab9c1623953d69a80dc8cb69cc1872c61709d35e440b2ebb9",
+    "body_sha256": "cd6ebb6e6f817c3da7a639216100d68a6060e641a5aca53eb18c4c4950566500",
+    "size_bytes": 410,
+    "operation": "research.evidence.preflight"
+  },
+  "expected_result": {
+    "status": "REVISE",
+    "engine_schema": "KRC-P0D-1"
+  },
+  "scientific_approval": false,
+  "descriptor_scope": "Offline reproducibility vector. ProjectResearchRoute.propose assigns the staging RID. Recompute the body hash and length using that RID and publish the final descriptor in a new immutable commit before Science pins it.",
+  "grants": {
+    "prepared_read": {
+      "state": "PENDING",
+      "authority": "Stage135 private disclosure registry",
+      "decision_ref": null,
+      "principal": "K_Science",
+      "workflow_file_ref": "kolemasakar/K_Science/.github/workflows/kscience-krc-stage126-prepare.yml@refs/heads/main",
+      "run_id": "Bind to the exact coordinated run",
+      "run_attempt": 1,
+      "max_ttl_seconds": 900
+    },
+    "execution": {
+      "state": "PENDING",
+      "authority": "KRC project consent ledger",
+      "decision_ref": null,
+      "scope": "Separate approval of the exact staging RID and full profile SHA-256. Single use, offline only."
+    },
+    "result_read": {
+      "authority": "KRC project artifact authority",
+      "scope": "Existing independent consent and TTL checks for the exact RID and generated artifact."
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "version": "KRC-STAGE135-A07-SYNTHETIC/1",
+  "state": "STAGING_PROPOSED",
+  "synthetic_only": true,
+  "profile_source_commit": "28a8a841ea7cab8e6768b6597d19887713f48fcc",
+  "descriptor": {
+    "request_id": "KS-348c791cc9dfb7715d8076991b52653c",
+    "profile_sha256": "3fd5c7b5f1ec077ab9c1623953d69a80dc8cb69cc1872c61709d35e440b2ebb9",
+    "body_sha256": "21a12b90d7007f5d6587b924c48cc79b49ef7f65a40fc56fa7f4d4fcc3d8804a",
+    "size_bytes": 410,
+    "operation": "research.evidence.preflight"
+  },
+  "expected_result": {
+    "status": "REVISE",
+    "engine_schema": "KRC-P0D-1"
+  },
+  "prepared_read_decision_ref": null,
+  "execution_decision_ref": null
+}

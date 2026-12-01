@@ -1,0 +1,7 @@
+{
+  "description": "Synthetic public interoperability vector; never use this key in deployment.",
+  "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "canonical_utf8": "{\"auth\":{\"issued_at_epoch\":1795636800,\"key_id\":\"stage135-prepared-read-v1\",\"nonce\":\"11111111111111111111111111111111\"},\"identity\":{\"principal\":\"K_Science\",\"repository\":\"kolemasakar/K_Science\",\"run_attempt\":1,\"run_id\":\"12345\",\"workflow_file_ref\":\"kolemasakar/K_Science/.github/workflows/synthetic.yml@refs/heads/main\",\"workflow_ref\":\"refs/heads/main\"},\"operation\":\"prepared_request.read\",\"request_id\":\"KS-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"krc-prepared-read/2\"}",
+  "expected_mac_sha256": "2fedaa0e8cdcf9aaa438ee51519605c9b36085dd9e38f355b9e4a73bdf06af68",
+  "verification_clock_epoch": 1795636800
+}
