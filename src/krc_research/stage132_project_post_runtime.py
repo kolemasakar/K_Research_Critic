@@ -79,7 +79,7 @@ def serve(server,path,*,stop,ready=None):
                 if (current.st_dev,current.st_ino)==(st.st_dev,st.st_ino):path.unlink()
             except FileNotFoundError:pass
 
-def compose_gateway(c,*,transport,science,relay):
+def compose_gateway(c,*,transport,science,relay,reviewed_report_relay=None):
     # Run this with the exact pre-existing legacy gateway source first in the
     # package resolution path excluding the new Stage132-only overlay.
     from krc_research.staging_service123c import make_staging_server
@@ -88,7 +88,18 @@ def compose_gateway(c,*,transport,science,relay):
     server=make_staging_server(c["socket_path"],c["state_root"],
         peer_principals={uid:c["principal"]},uid_keys={uid:{c["key_id"]:transport}},
         claim_allowlist=claims,science_secret=science)
-    return attach_pilot(server,relay)
+    server=attach_pilot(server,relay)
+    if reviewed_report_relay is not None:
+        from krc_research.kscience_report_service_binding import attach_report_gateway
+        server=attach_report_gateway(server, report_relay=reviewed_report_relay, enabled=True)
+    return server
+
+def compose_broker_authority(*,boundary,registry,key,peer_uid,peer_gid,reviewed_report=None):
+    opts=dict(boundary=boundary,registry=registry,key=key,peer_uid=peer_uid,peer_gid=peer_gid)
+    if reviewed_report is None:
+        return RelayAuthority(**opts)
+    from krc_research.kscience_report_service_binding import ReportRelayAuthority
+    return ReportRelayAuthority(report=reviewed_report, **opts)
 
 def gateway(stop, *, enabled_operations=DEFAULT_OPS):
     from krc_research.staging_entrypoint124 import load_config,secret
@@ -123,7 +134,7 @@ def broker(stop, *, enabled_operations=DEFAULT_OPS):
     registry=existing_nonce(NONCE)
     boundary=ProjectPostBoundary(OWNER_STATE,enabled=True,enabled_operations=enabled_operations,
                                  enable_stage134=(BIBLIOGRAPHY in enabled_operations))
-    authority=RelayAuthority(boundary=boundary,registry=registry,key=key,peer_uid=988,peer_gid=GID)
+    authority=compose_broker_authority(boundary=boundary,registry=registry,key=key,peer_uid=988,peer_gid=GID)
     server=RelayServer(RELAY,authority=authority)
     if not os.environ.get("NOTIFY_SOCKET"):
         server.server_close();RELAY.unlink(missing_ok=True);raise ValueError("NOTIFY_SOCKET_REQUIRED")

@@ -35,6 +35,15 @@ class ReportPost:
         try:
             signed = verify(message, peer_uid=peer_uid, uid_keys=self.uid_keys,
                             claim_allowlist={tuple(IDENTITY.values())})
+            return self.accept_verified(signed)
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return 403, dict(DENIED)
+
+    def accept_verified(self, signed):
+        """Trusted local broker only, after Stage132 relay MAC and peer checks."""
+        if not self.enabled:
+            return 404, {"error": "NOT_FOUND"}
+        try:
             if (signed["identity"] != IDENTITY or signed["operation"] != OPERATION or
                     signed["request_id"] != self.rid or
                     signed["payload"] != {"request_sha256": self.digest}):

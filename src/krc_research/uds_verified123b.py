@@ -12,6 +12,13 @@ class VerifiedStage123Server(Stage123Server):
         self.RequestHandlerClass=VerifiedStage123Handler
 
 class VerifiedStage123Handler(Stage123Handler):
+    def permits(self,envelope):
+        return envelope["operation"] in OPS
+
+    def handle_verified(self,envelope,principal):
+        output=self.server.boundary.execute(envelope,trusted_principal=principal)
+        return self.send_json(200 if output.get("status")=="completed" else 409,output)
+
     def do_POST(self):
         peer_uid=struct.unpack("3i",self.connection.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1]
         if peer_uid not in self.server.peer_principals:
@@ -27,9 +34,8 @@ class VerifiedStage123Handler(Stage123Handler):
             envelope=verify(message,peer_uid=peer_uid,uid_keys=self.server.uid_keys,claim_allowlist=self.server.claim_allowlist)
         except TransportAuthError as exc:
             return self.send_json(403 if exc.args[0]!="REQUEST_TOO_LARGE" else 413,{"error":exc.args[0]})
-        if envelope["operation"] not in OPS:return self.send_json(403,{"error":"OPERATION_DENIED"})
+        if not self.permits(envelope):return self.send_json(403,{"error":"OPERATION_DENIED"})
         principal=envelope["identity"]["principal"]
         if principal!=self.server.peer_principals[peer_uid]:
             return self.send_json(403,{"error":"UNAUTHORIZED"})
-        output=self.server.boundary.execute(envelope,trusted_principal=principal)
-        return self.send_json(200 if output.get("status")=="completed" else 409,output)
+        return self.handle_verified(envelope,principal)

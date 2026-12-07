@@ -82,6 +82,12 @@ class RelayAuthority:
         check_key(key)
         self.boundary,self.registry,self.key=boundary,registry,key
         self.uid,self.gid,self.clock=peer_uid,peer_gid,clock
+    def permits(self,envelope):
+        return envelope.get("operation") in self.boundary.enabled_operations
+
+    def dispatch_verified(self,envelope):
+        return self.boundary.execute(envelope,trusted_principal=IDENTITY["principal"])
+
     def accept(self,message,*,credentials):
         if credentials!=(self.uid,self.gid):return denied()
         try:
@@ -93,9 +99,9 @@ class RelayAuthority:
             unsigned={k:v for k,v in message.items() if k!="mac"}
             if not hmac.compare_digest(message["mac"],hmac.new(self.key,canonical(unsigned),hashlib.sha256).hexdigest()):return denied()
             e=message["envelope"]
-            if not isinstance(e,dict) or e.get("identity")!=IDENTITY or e.get("operation") not in self.boundary.enabled_operations:return denied()
+            if not isinstance(e,dict) or e.get("identity")!=IDENTITY or not self.permits(e):return denied()
             if not self.registry.claim(KEY_ID,message["nonce"],IDENTITY["principal"]):return denied()
-            return self.boundary.execute(e,trusted_principal=IDENTITY["principal"])
+            return self.dispatch_verified(e)
         except Exception:return denied()
 
 class RelayHandler(socketserver.BaseRequestHandler):
@@ -140,9 +146,15 @@ class RelayClient:
         self.path,self.key=path,key
         self.uid,self.gid=expected_uid,expected_gid
         self.enabled_operations=checked_ops(enabled_operations,enable_stage134=enable_stage134)
+    def permits(self,envelope):
+        return envelope.get("operation") in self.enabled_operations
+
+    def validate_response(self,response,rid):
+        return validate_reply(response,rid)
+
     def execute(self,envelope):
         rid=envelope.get("request_id")
-        if envelope.get("identity")!=IDENTITY or envelope.get("operation") not in self.enabled_operations or not isinstance(rid,str) or not RID.fullmatch(rid):return denied()
+        if envelope.get("identity")!=IDENTITY or not self.permits(envelope) or not isinstance(rid,str) or not RID.fullmatch(rid):return denied()
         deadline=time.monotonic()+MAX_SECONDS
         try:
             st=os.lstat(self.path)
@@ -152,7 +164,7 @@ class RelayClient:
                 if peer(conn)!=(self.uid,self.gid):raise ValueError("PEER_CUSTODY")
                 send_frame(conn,make_message(envelope,self.key),deadline,MAX_FRAME)
                 response=receive_frame(conn,deadline,MAX_REPLY)
-            return validate_reply(response,rid)
+            return self.validate_response(response,rid)
         except Exception:
             # A request might already have executed. No fallback or new attempt.
             return ambiguous(rid)
