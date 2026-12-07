@@ -52,6 +52,10 @@ class ReportCustody:
                     rid TEXT PRIMARY KEY REFERENCES approvals(request_id),
                     task TEXT NOT NULL UNIQUE, request_sha TEXT NOT NULL,
                     profile_json TEXT NOT NULL, artifact_json TEXT);
+
+                CREATE TABLE candidate_report_admissions(
+                    rid TEXT PRIMARY KEY REFERENCES candidate_report_jobs(rid),
+                    request_sha TEXT NOT NULL);
                 CREATE TABLE candidate_report_reads(
                     grant_id TEXT PRIMARY KEY REFERENCES approvals(request_id),
                     rid TEXT NOT NULL UNIQUE REFERENCES candidate_report_jobs(rid),
@@ -64,8 +68,8 @@ class ReportCustody:
         self.ledger, self.exchange, self.read_json = ledger, exchange, read_json
         with ledger._db() as db:
             names = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN"
-                               " ('candidate_report_jobs','candidate_report_reads')").fetchall()
-        need(len(names) == 2, "CUSTODY_NOT_PROVISIONED")
+                               " ('candidate_report_jobs','candidate_report_reads','candidate_report_admissions')").fetchall()
+        need(len(names) == 3, "CUSTODY_NOT_PROVISIONED")
 
     @staticmethod
     def _proposal(db, rid, channel, profile):
@@ -116,6 +120,37 @@ class ReportCustody:
         need(profile_hash(profile) == approved and profile["request_sha256"] == digest,
              "JOB_SCOPE_MISMATCH")
         return digest, profile, json.loads(artifact) if artifact else None, status
+
+    def admit(self, *, principal, rid, request_sha256):
+        """Durably queue an approved exact request without running the worker."""
+        need(principal == PRINCIPAL and matches(RID, rid) and matches(SHA, request_sha256),
+             "EXECUTION_SCOPE")
+        with self.ledger._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            digest, _, _, state = self._job(db, rid)
+            row = db.execute("SELECT request_sha FROM candidate_report_admissions WHERE rid=?",
+                             (rid,)).fetchone()
+            need(digest == request_sha256, "EXECUTION_DIGEST_MISMATCH")
+            need(state in ("APPROVED", "RUNNING", "COMPLETED"), "EXECUTION_NOT_APPROVED")
+            if state in ("APPROVED", "RUNNING"):
+                expires = db.execute("SELECT expires_at FROM approvals WHERE request_id=?",
+                                     (rid,)).fetchone()[0]
+                need(expires is not None and expires > self.ledger.clock(), "EXECUTION_NOT_APPROVED")
+            if row is None:
+                need(state == "APPROVED", "EXECUTION_NOT_APPROVED")
+                db.execute("INSERT INTO candidate_report_admissions VALUES(?,?)", (rid, digest))
+            else:
+                need(row[0] == digest, "EXECUTION_DIGEST_MISMATCH")
+            db.execute("COMMIT")
+
+    def queued_run(self, *, principal, rid, request_sha256):
+        need(principal == PRINCIPAL and matches(RID, rid) and matches(SHA, request_sha256),
+             "EXECUTION_SCOPE")
+        with self.ledger._db() as db:
+            row = db.execute("SELECT request_sha FROM candidate_report_admissions WHERE rid=?",
+                             (rid,)).fetchone()
+        need(row == (request_sha256,), "EXECUTION_NOT_QUEUED")
+        return self.run(principal=principal, rid=rid, request_sha256=request_sha256)
 
     def run(self, *, principal, rid, request_sha256):
         need(principal == PRINCIPAL and matches(RID, rid) and matches(SHA, request_sha256),
@@ -196,6 +231,21 @@ class ReportCustody:
                 action="READ", principal=principal, request_id=rid, request_sha256=digest,
                 artifact=artifact), "READ_DENIED")
         return artifact
+
+    def queued_read_scope(self, *, principal, rid, artifact_id):
+        """Resolve a signed RID/artifact pair to the approved private read tuple."""
+        need(principal == PRINCIPAL and matches(RID, rid), "READ_DENIED")
+        with self.ledger._db() as db:
+            _, _, artifact, _ = self._job(db, rid)
+            row = db.execute(
+                "SELECT r.grant_id FROM candidate_report_reads r "
+                "JOIN candidate_report_admissions a ON a.rid=r.rid WHERE r.rid=?", (rid,)).fetchone()
+        need(row is not None and artifact is not None and artifact["artifact_id"] == artifact_id,
+             "READ_DENIED")
+        scope = dict(principal=principal, rid=rid, grant_id=row[0], artifact_id=artifact_id,
+                     artifact_sha256=artifact["sha256"])
+        descriptor = self._authorized_artifact(principal, rid, row[0], artifact_id, artifact["sha256"])
+        return scope, descriptor
 
     def read(self, *, principal, rid, grant_id, artifact_id, artifact_sha256):
         """Return bounded bytes privately; the host must still authenticate transport."""
