@@ -179,7 +179,7 @@ class BindingTests(unittest.TestCase):
         attach_pilot(server, self.legacy_relay)
         attach_report_gateway(server, report_relay=self.relay, enabled=True)
         self.serve(server, path)
-        client = create_pinned_staging_client(path, expected_uid=PEER, expected_gid=GID,
+        client = create_pinned_staging_client(str(path), expected_uid=PEER, expected_gid=GID,
                                               report_receipt_rid=self.rid)
         self.assertEqual(client.execute(sign_wire(envelope(self.rid, self.digest))), AcceptedReport(self.rid))
         self.fx.fake_search.assert_not_called()
