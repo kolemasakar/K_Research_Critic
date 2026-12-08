@@ -79,7 +79,7 @@ def serve(server,path,*,stop,ready=None):
                 if (current.st_dev,current.st_ino)==(st.st_dev,st.st_ino):path.unlink()
             except FileNotFoundError:pass
 
-def compose_gateway(c,*,transport,science,relay):
+def compose_gateway(c,*,transport,science,relay,reviewed_report_relay=None):
     # Run this with the exact pre-existing legacy gateway source first in the
     # package resolution path excluding the new Stage132-only overlay.
     from krc_research.staging_service123c import make_staging_server
@@ -88,9 +88,20 @@ def compose_gateway(c,*,transport,science,relay):
     server=make_staging_server(c["socket_path"],c["state_root"],
         peer_principals={uid:c["principal"]},uid_keys={uid:{c["key_id"]:transport}},
         claim_allowlist=claims,science_secret=science)
-    return attach_pilot(server,relay)
+    server=attach_pilot(server,relay)
+    if reviewed_report_relay is not None:
+        from krc_research.kscience_report_service_binding import attach_report_gateway
+        server=attach_report_gateway(server, report_relay=reviewed_report_relay, enabled=True)
+    return server
 
-def gateway(stop, *, enabled_operations=DEFAULT_OPS):
+def compose_broker_authority(*,boundary,registry,key,peer_uid,peer_gid,reviewed_report=None):
+    opts=dict(boundary=boundary,registry=registry,key=key,peer_uid=peer_uid,peer_gid=peer_gid)
+    if reviewed_report is None:
+        return RelayAuthority(**opts)
+    from krc_research.kscience_report_service_binding import ReportRelayAuthority
+    return ReportRelayAuthority(report=reviewed_report, **opts)
+
+def gateway(stop, *, enabled_operations=DEFAULT_OPS, report_window=None):
     from krc_research.staging_entrypoint124 import load_config,secret
     if (os.geteuid(),os.getegid())!=(988,GID):raise ValueError("GATEWAY_UID_GID")
     marker_check()
@@ -104,9 +115,16 @@ def gateway(stop, *, enabled_operations=DEFAULT_OPS):
     if key==transport or key==science:raise ValueError("KEY_SEPARATION")
     relay=RelayClient(RELAY,key=key,expected_uid=1002,expected_gid=GID,enabled_operations=enabled_operations,
                       enable_stage134=(BIBLIOGRAPHY in enabled_operations))
-    serve(compose_gateway(c,transport=transport,science=science,relay=relay),OLD_SOCKET,stop=stop)
+    report_relay=None
+    if report_window is not None and report_window.permits("submit"):
+        from krc_research.kscience_report_service_binding import ReportRelayClient
+        report_relay=ReportRelayClient(RELAY,key=key,expected_uid=1002,expected_gid=GID,
+                                      reviewed_rid=report_window.request_id)
+    server=compose_gateway(c,transport=transport,science=science,relay=relay,
+                           reviewed_report_relay=report_relay)
+    serve(server,OLD_SOCKET,stop=stop)
 
-def broker(stop, *, enabled_operations=DEFAULT_OPS):
+def broker(stop, *, enabled_operations=DEFAULT_OPS, report_window=None):
     from krc_research.stage132_project_post_contract import ProjectPostBoundary
     from krc_research.stage131_project_read_lifecycle import existing_nonce,producer_preflight,notify_ready,retrieval_key
     from krc_research.stage131_project_signed_read import ro,KEY_PATH
@@ -123,7 +141,12 @@ def broker(stop, *, enabled_operations=DEFAULT_OPS):
     registry=existing_nonce(NONCE)
     boundary=ProjectPostBoundary(OWNER_STATE,enabled=True,enabled_operations=enabled_operations,
                                  enable_stage134=(BIBLIOGRAPHY in enabled_operations))
-    authority=RelayAuthority(boundary=boundary,registry=registry,key=key,peer_uid=988,peer_gid=GID)
+    report=None
+    if report_window is not None and report_window.permits("submit"):
+        from krc_research.kscience_report_window_runtime import report_post
+        report=report_post(report_window)
+    authority=compose_broker_authority(boundary=boundary,registry=registry,key=key,peer_uid=988,peer_gid=GID,
+                                       reviewed_report=report)
     server=RelayServer(RELAY,authority=authority)
     if not os.environ.get("NOTIFY_SOCKET"):
         server.server_close();RELAY.unlink(missing_ok=True);raise ValueError("NOTIFY_SOCKET_REQUIRED")
@@ -131,18 +154,31 @@ def broker(stop, *, enabled_operations=DEFAULT_OPS):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("role",choices=("broker","gateway"))
+    parser.add_argument("role",choices=("broker","gateway","report-worker"))
     parser.add_argument("--enable-reviewed-staging-post",action="store_true")
     parser.add_argument("--enable-stage133-offline-operations",action="store_true")
     parser.add_argument("--enable-stage134-bibliography",action="store_true")
+    parser.add_argument("--reviewed-report-window-sha256")
     a=parser.parse_args()
     if not a.enable_reviewed_staging_post:raise SystemExit("DISABLED")
     os.umask(0o077)
+    window=None
+    if a.reviewed_report_window_sha256 is not None:
+        from krc_research.report_launch_window import load_window
+        window=load_window(a.reviewed_report_window_sha256)
+    if a.role=="report-worker":
+        if (os.geteuid(),os.getegid())!=(1002,GID) or window is None or not window.permits("submit"):
+            raise SystemExit("REPORT_WORKER_DISABLED")
+        marker_check()
+        from krc_research.kscience_report_window_runtime import report_post
+        report_post(window).run_queued()
+        print("REPORT_COMMITTED_PRIVATE")
+        return
     stop=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
     (broker if a.role=="broker" else gateway)(
-        stop,enabled_operations=reviewed_offline_operations(
+        stop,report_window=window,enabled_operations=reviewed_offline_operations(
             a.enable_stage133_offline_operations,
             stage134_requested=a.enable_stage134_bibliography))
 
