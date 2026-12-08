@@ -63,9 +63,10 @@ class ReportCustody:
                 COMMIT;
             """)
 
-    def __init__(self, ledger, exchange, *, enabled=False, read_json=None):
+    def __init__(self, ledger, exchange, *, enabled=False, read_json=None, window_open=None):
         need(enabled is True and ledger.authorized_principal == PRINCIPAL, "CUSTODY_DISABLED")
         self.ledger, self.exchange, self.read_json = ledger, exchange, read_json
+        self.window_open = window_open if window_open is not None else lambda: True
         with ledger._db() as db:
             names = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN"
                                " ('candidate_report_jobs','candidate_report_reads','candidate_report_admissions')").fetchall()
@@ -123,6 +124,7 @@ class ReportCustody:
 
     def admit(self, *, principal, rid, request_sha256):
         """Durably queue an approved exact request without running the worker."""
+        need(self.window_open() is True, "REPORT_WINDOW_CLOSED")
         need(principal == PRINCIPAL and matches(RID, rid) and matches(SHA, request_sha256),
              "EXECUTION_SCOPE")
         with self.ledger._db() as db:
@@ -163,10 +165,10 @@ class ReportCustody:
                                provider_id=PROVIDER_ID)
 
         def claim(scope):
-            return scope == expected and self.ledger.claim_execution(rid)
+            return self.window_open() is True and scope == expected and self.ledger.claim_execution(rid)
 
         def continuing(scope):
-            return scope == expected and self.ledger.can_continue(rid)
+            return self.window_open() is True and scope == expected and self.ledger.can_continue(rid)
 
         options = {} if self.read_json is None else {"read_json": self.read_json}
         raw = run_crossref_report(request, trusted_rid=rid, approved_request_sha256=digest,
@@ -184,6 +186,7 @@ class ReportCustody:
                                 "WHERE request_id=? AND status='RUNNING' AND expires_at>?",
                                 (now, rid, now))
             need(closed.rowcount == 1, "EXECUTION_REVOKED")
+            need(self.window_open() is True, "REPORT_WINDOW_CLOSED")
             stored = db.execute("UPDATE candidate_report_jobs SET artifact_json=? "
                                 "WHERE rid=? AND artifact_json IS NULL", (_json(artifact), rid))
             need(stored.rowcount == 1, "ARTIFACT_ALREADY_COMMITTED")
@@ -212,6 +215,7 @@ class ReportCustody:
         return dict(proposal_id=grant_id, channel=READ_CHANNEL, scope=profile, sha256=profile_hash(profile))
 
     def _authorized_artifact(self, principal, rid, grant_id, artifact_id, artifact_sha256):
+        need(self.window_open() is True, "REPORT_WINDOW_CLOSED")
         need(principal == PRINCIPAL and matches(RID, rid) and matches(RID, grant_id),
              "READ_DENIED")
         with self.ledger._db() as db:

@@ -109,6 +109,7 @@ def run_reader(path,boundary,*,ready,stop):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--enable-reviewed-continuous",action="store_true")
+    p.add_argument("--reviewed-report-window-sha256")
     a=p.parse_args()
     if not a.enable_reviewed_continuous:raise SystemExit("DISABLED")
     if (os.geteuid(),os.getegid())!=(1002,984):raise SystemExit("EXPECTED_UID_GID")
@@ -126,6 +127,11 @@ def main():
     registry=existing_nonce(NONCE)
     boundary=ProjectSignedArtifactBoundary(authority=authority,
         nonce_registry=registry,key=key,peer_uid=987,enabled=True)
+    if a.reviewed_report_window_sha256 is not None:
+        from .report_launch_window import load_window
+        from .kscience_report_window_runtime import report_read
+        window=load_window(a.reviewed_report_window_sha256)
+        boundary=report_read(window,legacy=boundary,key=key,registry=registry)
     stop=threading.Event()
     def terminate(*_):stop.set()
     signal.signal(signal.SIGTERM,terminate)
