@@ -27,3 +27,11 @@ A persistent private channel: K_Science submits a research request, K_Sentinel t
 | Routine operation | Owner + all three projects | Approve activation only after pilot acceptance; document health checks, retention, access review and rollback. |
 
 No service change, activation, deployment or workflow dispatch is part of this documentation update.
+
+## Offline recovery follow-up
+
+An isolated integration rehearsal passed with two distinct synthetic
+requests. A committed report was recovered after a simulated interruption
+without running its producer again; a separate request completed
+independently. This does not demonstrate live service restart recovery,
+production deployment or scientific acceptance.
