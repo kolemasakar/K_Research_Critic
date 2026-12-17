@@ -35,3 +35,12 @@ requests. A committed report was recovered after a simulated interruption
 without running its producer again; a separate request completed
 independently. This does not demonstrate live service restart recovery,
 production deployment or scientific acceptance.
+
+## Operator decision follow-up
+
+An offline terminal candidate displays the exact profile before accepting
+one explicit decision. Offline checks covered approval, cancellation,
+leaving the profile pending, and reading a recorded decision without
+prompting again. A combined rehearsal recovered one committed synthetic
+report without a second producer call. No live operator interface,
+deployment or scientific acceptance is claimed.
